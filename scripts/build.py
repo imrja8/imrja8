@@ -403,11 +403,14 @@ def header(t, d):
     b += f'<g class="in" {delay(1.2)}>{pipe}</g>'
 
     bx, by, bw, bh = 548, 28, 266, 156
+    busiest = max(d["days"], key=lambda x: x["count"], default=None)
+    year = d["days"][-365:]
+    active = sum(1 for x in year if x["count"])
     rows = [
         ("Last merge", ago(d["last_merged"])),
-        ("PRs merged", fmt(d["merged"])),
-        ("PRs reviewed", fmt(d["reviews"])),
-        ("Current streak", f'{d["current"]} days'),
+        ("Last push", ago(d["pushed"])),
+        ("Busiest day", f'{busiest["count"]} on {busiest["date"].strftime("%b %-d")}' if busiest else "-"),
+        ("Active days", f'{active} of {len(year)}'),
     ]
     box = f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" fill="{t["card"]}" stroke="{t["border"]}"/>'
     for i, (k, v) in enumerate(rows):
@@ -565,7 +568,7 @@ def heatmap_card(t, d):
             rect = f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" class="cell" style="opacity:0;{anim}"'
             inner += f'<g class="h{lvl}">{rect}/></g>' if lvl else f'{rect} fill="{t["heat0"]}"/>'
         foot = top + 7 * (cell + gap) + 14
-        inner += f'<text x="24" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">Last 12 months · updated {NOW.strftime("%b %-d, %Y")}</text>'
+        inner += f'<text x="24" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">Last 12 months · Updated {NOW.strftime("%b %-d, %Y")}</text>'
         lx = w - 24 - 5 * 13 - 34
         inner += f'<text x="{lx - 8}" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}" text-anchor="end">Less</text>'
         for i in range(5):
