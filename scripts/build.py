@@ -369,26 +369,56 @@ CARD_SCENES = ["chill", "explore", "deploy_card", "nap"]
 GAP, ROW_PAD = 14, 8
 
 
-def repo_card(t, i, title, desc, tags, stats, side):
+def stat_left(t, items, x, y):
+    out = ""
+    for ic, val in items:
+        out += icon(ic, x + 6, y - 4, t["muted"], .85)
+        out += f'<text x="{x + 16:.1f}" y="{y}" class="mono" font-size="11.5" fill="{t["muted"]}">{esc(val)}</text>'
+        x += 16 + text_w(val, 11.5, mono=True) + 18
+    return out
+
+
+def repo_card(t, i, owner, name, desc, tags, stats, side, w=410):
+    """A repo tile. w=410 desktop row, around 300 tablet, under 200 a phone portrait tile."""
     crew.Fig.n = crew.Prop.n = 0
-    w, h = 410, 155
-    row = 131
-    b = card(w, h, t)
-    b += f'<g class="af"><rect x="22" y="20" width="26" height="3" class="grow" {delay(.2 + i * .1)}/></g>'
-    b += title
-    b += icon("arrow", w - 30, 42, t["muted"], 1.05)
     desc = desc[:1].upper() + desc[1:]
-    for j, line in enumerate(wrap(desc, 12.5, w - 48)):
-        b += f'<text x="22" y="{71 + j * 18}" font-size="12.5" fill="{t["muted"]}">{esc(line)}</text>'
-    tags_svg, tags_end = tag_row(t, tags, 22, row)
-    stats_svg, stats_start = stat_right(t, stats, w - 22, row)
-    b += tags_svg + stats_svg
-    lo, hi = tags_end + 22, stats_start - 34
+    pad = 22 if w >= 250 else 18
+    b = f'<g class="af"><rect x="{pad}" y="20" width="26" height="3" class="grow" {delay(.2 + i * .1)}/></g>'
+    b += icon("arrow", w - pad - 8, 42, t["muted"], 1.05)
+    if w >= 250:
+        own = f'{big_initials(owner)} / ' if owner else ""
+        b += (f'<text x="{pad}" y="48" font-size="17" fill="{t["muted"]}">{own}'
+              f'<tspan font-weight="650" fill="{t["text"]}">{big_initials(name)}</tspan></text>')
+        dy, lines, dsize, step = 71, 2, 12.5, 18
+    else:
+        if owner:
+            b += f'<text x="{pad}" y="44" font-size="12" fill="{t["muted"]}">{esc(owner)} /</text>'
+        b += f'<text x="{pad}" y="66" font-size="17" font-weight="650" fill="{t["text"]}">{big_initials(name)}</text>'
+        dy, lines, dsize, step = 90, 3, 12, 16
+    for j, line in enumerate(wrap(desc, dsize, w - 2 * pad, lines)):
+        b += f'<text x="{pad}" y="{dy + j * step}" font-size="{dsize}" fill="{t["muted"]}">{esc(line)}</text>'
+    if w >= 400:
+        h, row = 155, 131
+        tags_svg, tags_end = tag_row(t, tags, pad, row)
+        stats_svg, stats_start = stat_right(t, stats, w - pad, row)
+        b += tags_svg + stats_svg
+        lo, hi, s = tags_end + 22, stats_start - 34, 1.35
+    elif w >= 250:
+        h, row = 206, 122
+        tags_svg, _ = tag_row(t, tags, pad, row)
+        stats_svg, _ = stat_right(t, stats, w - pad, row)
+        b += tags_svg + stats_svg
+        lo, hi, s = pad + 24, w - pad - 24, 1.3
+    else:
+        h = 264
+        tags_svg, _ = tag_row(t, tags, pad, 152)
+        b += tags_svg + stat_left(t, stats, pad, 178)
+        lo, hi, s = pad + 22, w - pad - 22, 1.2
     scene = CARD_SCENES[i % len(CARD_SCENES)]
-    figs, props, _ = crew.SCENES[scene](lo, hi, h - 1.5, 1.35)
+    figs, props, _ = crew.SCENES[scene](lo, hi, h - 1.5, s)
     layer, css = crew_layer(figs, props, t)
     ox = GAP / 2 if side else 0
-    body = f'<g transform="translate({ox} 0)"><g class="in" {delay(i * .1)}>{b}</g>{layer}</g>'
+    body = f'<g transform="translate({ox} 0)"><g class="in" {delay(i * .1)}>{card(w, h, t)}{b}</g>{layer}</g>'
     return svg(w + GAP / 2, h + ROW_PAD, t, body, css)
 
 
@@ -397,32 +427,24 @@ def big_initials(name, size=20):
     return "".join(esc(w) if not w or w in "-_ " else f'<tspan font-size="{size}">{esc(w[0].upper())}</tspan>{esc(w[1:])}' for w in words)
 
 
-def project_card(t, p, i, side):
-    title = f'<text x="22" y="48" font-size="17" font-weight="650" fill="{t["text"]}">{big_initials(p["repo"])}</text>'
-    return repo_card(t, i, title, p["desc"], p["tags"], [("star", str(p["stars"]))], side)
+def project_card(t, p, i, side, w=410):
+    return repo_card(t, i, "", p["repo"], p["desc"], p["tags"], [("star", str(p["stars"]))], side, w)
 
 
-def contrib_card(t, c, i, side):
+def contrib_card(t, c, i, side, w=410):
     owner, name = c["repo"].split("/")
-    title = (f'<text x="22" y="48" font-size="17" fill="{t["muted"]}">{big_initials(owner)} / '
-             f'<tspan font-weight="650" fill="{t["text"]}">{big_initials(name)}</tspan></text>')
     stars = f'{c["stars"] / 1000:.1f}k' if c["stars"] >= 1000 else str(c["stars"])
     tags = [c["lang"]] if c["lang"] else []
-    return repo_card(t, i + 2, title, c["desc"].lower() or "-", tags,
-                     [("merge", f'{c["merged"]} merged'), ("star", stars)], side)
-
-
-TOP = 0
+    return repo_card(t, i + 2, owner, name, c["desc"].lower() or "-", tags,
+                     [("merge", f'{c["merged"]} merged'), ("star", stars)], side, w)
 
 
 def pad3(n):
     return f"{n:03d}" if n < 1000 else fmt(n)
 
 
-def heatmap_card(t, d):
+def heatmap_card(t, d, w=840, weeks=None, per_row=5):
     crew.Fig.n = crew.Prop.n = 0
-    w, h = 840, 262 + TOP
-    b = card(w, h, t, TOP)
     inner = ""
     nums = [
         (pad3(d["total"]), "Contributions"),
@@ -431,22 +453,26 @@ def heatmap_card(t, d):
         (pad3(d["longest"]), "Longest streak"),
         (pad3(d["current"]), "Current streak"),
     ]
-    colw = (w - 48) / len(nums)
+    colw = (w - 48) / per_row
     for i, (v, k) in enumerate(nums):
-        x = 24 + (i + .5) * colw
-        inner += (f'<g class="in" {delay(i * .08)}><text x="{x:.1f}" y="56" font-size="28" font-weight="700" letter-spacing="-.5" fill="{t["text"]}" text-anchor="middle">{esc(v)}</text>'
-                  f'<text x="{x:.1f}" y="76" font-size="11.5" fill="{t["muted"]}" text-anchor="middle">{esc(k)}</text></g>')
+        r, c = divmod(i, per_row)
+        in_row = min(per_row, len(nums) - r * per_row)
+        x = 24 + (w - 48 - in_row * colw) / 2 + (c + .5) * colw
+        y = 56 + r * 58
+        inner += (f'<g class="in" {delay(i * .08)}><text x="{x:.1f}" y="{y}" font-size="28" font-weight="700" letter-spacing="-.5" fill="{t["text"]}" text-anchor="middle">{esc(v)}</text>'
+                  f'<text x="{x:.1f}" y="{y + 20}" font-size="11.5" fill="{t["muted"]}" text-anchor="middle">{esc(k)}</text></g>')
 
     css = (".cell{transform-box:fill-box;transform-origin:center}"
            "@keyframes wave{0%{opacity:1;transform:scale(1)}3%{opacity:.15;transform:scale(.3)}8%{opacity:1;transform:scale(1.15)}11%,100%{opacity:1;transform:scale(1)}}")
-    days = d["days"]
+    days = d["days"][-(weeks * 7):] if weeks else d["days"]
+    top = 112 + (math.ceil(len(nums) / per_row) - 1) * 58
+    foot = top
     if days:
         first = days[0]["date"]
         offset = (first.weekday() + 1) % 7
         cols = (offset + len(days) + 6) // 7
         gap = 3
         cell = (w - 48 - gap * (cols - 1)) / cols
-        top = 112
         last_month = None
         for i, day in enumerate(days):
             k = i + offset
@@ -464,23 +490,21 @@ def heatmap_card(t, d):
             rect = f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" class="cell" style="opacity:0;{anim}"'
             inner += f'<g class="h{lvl}">{rect}/></g>' if lvl else f'{rect} fill="{t["heat0"]}"/>'
         foot = top + 7 * (cell + gap) + 14
-        inner += f'<text x="24" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">Last 12 months · Updated {NOW.strftime("%b %-d, %Y")}</text>'
+        note = f"Last {round(len(days) / 30.4)} months" if weeks else f'Last 12 months · Updated {NOW.strftime("%b %-d, %Y")}'
+        inner += f'<text x="24" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">{note}</text>'
         lx = w - 24 - 5 * 13 - 34
         inner += f'<text x="{lx - 8}" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}" text-anchor="end">Less</text>'
         for i in range(5):
             fill = f'class="h{i}"' if i else f'fill="{t["heat0"]}"'
             inner += f'<rect x="{lx + i * 13}" y="{foot - 9:.1f}" width="10" height="10" {fill}/>'
         inner += f'<text x="{lx + 5 * 13 + 4}" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">More</text>'
-    b += f'<g transform="translate(0 {TOP})">{inner}</g>'
-    return svg(w, h + ROW_PAD, t, b, css)
+    h = round(foot + 31)
+    return svg(w, h + ROW_PAD, t, card(w, h, t) + inner, css)
 
 
-def stats_card(t, d):
-    crew.Fig.n = crew.Prop.n = 0
-    w, h = 840, 236
-    b = card(w, h, t)
-    b += f'<text x="24" y="40" font-size="13" font-weight="650" fill="{t["text"]}">GitHub stats</text>'
-    b += f'<text x="260" y="40" class="mono" font-size="10.5" fill="{t["muted"]}" text-anchor="end">All time</text>'
+def stat_list(t, d, x, y, right):
+    out = f'<text x="{x}" y="{y}" font-size="13" font-weight="650" fill="{t["text"]}">GitHub stats</text>'
+    out += f'<text x="{right}" y="{y}" class="mono" font-size="10.5" fill="{t["muted"]}" text-anchor="end">All time</text>'
     rows = [
         ("commit", "Commits", d["commits"]),
         ("pr", "Pull requests", d["prs"]),
@@ -490,26 +514,30 @@ def stats_card(t, d):
         ("repo", "Repos contributed to", d["repos_contributed"]),
     ]
     for i, (ic, k, v) in enumerate(rows):
-        y = 72 + i * 25
-        b += (f'<g class="in" {delay(.1 + i * .07)}>' + icon(ic, 31, y - 4, t["muted"], .9) +
-              f'<text x="46" y="{y}" font-size="12.5" fill="{t["muted"]}">{esc(k)}</text>'
-              f'<text x="260" y="{y}" class="mono" font-size="12.5" font-weight="600" fill="{t["text"]}" text-anchor="end">{fmt(v)}</text></g>')
+        ry = y + 32 + i * 25
+        out += (f'<g class="in" {delay(.1 + i * .07)}>' + icon(ic, x + 7, ry - 4, t["muted"], .9) +
+                f'<text x="{x + 22}" y="{ry}" font-size="12.5" fill="{t["muted"]}">{esc(k)}</text>'
+                f'<text x="{right}" y="{ry}" class="mono" font-size="12.5" font-weight="600" fill="{t["text"]}" text-anchor="end">{fmt(v)}</text></g>')
+    return out
 
+
+def merge_ring(t, d, cx, title_y, cy, r=48):
     decided = d["prs"] - d["open"]
     rate = d["merged"] / decided if decided else 0
-    cx, cy, r = 380, 128, 48
     circ = 2 * math.pi * r
     target = circ * (1 - rate)
-    b += f'<text x="{cx}" y="40" font-size="13" font-weight="650" fill="{t["text"]}" text-anchor="middle">Merge rate</text>'
-    b += f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{t["faint"]}" stroke-width="8"/>'
-    b += (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" class="as" stroke-width="8" stroke-linecap="round" '
-          f'stroke-dasharray="{circ:.1f}" transform="rotate(-90 {cx} {cy})" style="stroke-dashoffset:{circ:.1f};'
-          f'animation:as {DRIFT}s ease-in-out infinite,ring 1.4s cubic-bezier(.2,.7,.2,1) .3s forwards"/>')
-    b += f'<g class="in" {delay(.6)}><text x="{cx}" y="{cy + 8}" font-size="24" font-weight="700" fill="{t["text"]}" text-anchor="middle">{round(rate * 100)}%</text></g>'
-    b += f'<text x="{cx}" y="{cy + 72}" class="mono" font-size="10.5" fill="{t["muted"]}" text-anchor="middle">{d["merged"]} of {decided} PRs · {d["open"]} open</text>'
-    css = (f"@keyframes ring{{to{{stroke-dashoffset:{target:.1f}}}}}"
-           f"@keyframes refill{{0%{{stroke-dashoffset:{target:.1f}}}5%{{stroke-dashoffset:{circ:.1f}}}13%,100%{{stroke-dashoffset:{target:.1f}}}}}")
+    out = f'<text x="{cx}" y="{title_y}" font-size="13" font-weight="650" fill="{t["text"]}" text-anchor="middle">Merge rate</text>'
+    out += f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{t["faint"]}" stroke-width="8"/>'
+    out += (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" class="as" stroke-width="8" stroke-linecap="round" '
+            f'stroke-dasharray="{circ:.1f}" transform="rotate(-90 {cx} {cy})" style="stroke-dashoffset:{circ:.1f};'
+            f'animation:as {DRIFT}s ease-in-out infinite,ring 1.4s cubic-bezier(.2,.7,.2,1) .3s forwards"/>')
+    out += f'<g class="in" {delay(.6)}><text x="{cx}" y="{cy + 8}" font-size="24" font-weight="700" fill="{t["text"]}" text-anchor="middle">{round(rate * 100)}%</text></g>'
+    out += f'<text x="{cx}" y="{cy + r + 24}" class="mono" font-size="10.5" fill="{t["muted"]}" text-anchor="middle">{d["merged"]} of {decided} PRs · {d["open"]} open</text>'
+    css = f"@keyframes ring{{to{{stroke-dashoffset:{target:.1f}}}}}"
+    return out, css
 
+
+def month_bars(t, d, x0, title_y, base, bw, gap):
     months = []
     y0, m0 = NOW.year, NOW.month
     for i in range(11, -1, -1):
@@ -519,53 +547,78 @@ def stats_card(t, d):
             y -= 1
         months.append((y, m, d["monthly"].get((y, m), 0)))
     peak = max(v for _, _, v in months) or 1
-    x0, base, bw, gap = 478, 200, 22, 6
-    b += f'<text x="{x0}" y="40" font-size="13" font-weight="650" fill="{t["text"]}">Contributions by month</text>'
+    out = f'<text x="{x0}" y="{title_y}" font-size="13" font-weight="650" fill="{t["text"]}">Contributions by month</text>'
     peak_x = peak_top = None
     for i, (y, m, v) in enumerate(months):
         bh = max(2, 104 * v / peak)
         x = x0 + i * (bw + gap)
         cls = "af" if v == peak else "h3"
-        b += f'<g class="{cls}"><rect x="{x}" y="{base - bh:.1f}" width="{bw}" height="{bh:.1f}" class="rise" {delay(.2 + i * .05)}/></g>'
+        out += f'<g class="{cls}"><rect x="{x:.1f}" y="{base - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" class="rise" {delay(.2 + i * .05)}/></g>'
         if v == peak and peak_x is None:
             peak_x, peak_top = x + bw / 2, base - bh
-            b += f'<text x="{x - 6}" y="{base - bh + 14:.1f}" class="mono" font-size="10" fill="{t["text"]}" text-anchor="end">{v}</text>'
-        b += f'<text x="{x + bw / 2}" y="{base + 16}" class="mono" font-size="10" fill="{t["muted"]}" text-anchor="middle">{dt.date(y, m, 1).strftime("%b")[0]}</text>'
+            out += f'<text x="{x - 6:.1f}" y="{base - bh + 14:.1f}" class="mono" font-size="10" fill="{t["text"]}" text-anchor="end">{v}</text>'
+        out += f'<text x="{x + bw / 2:.1f}" y="{base + 16}" class="mono" font-size="10" fill="{t["muted"]}" text-anchor="middle">{dt.date(y, m, 1).strftime("%b")[0]}</text>'
     figs, props, _ = crew.scene_chill(peak_x, peak_x, peak_top, s=1.25)
-    layer, lcss = crew_layer(figs, props, t)
-    b += layer
-    return svg(w, h + ROW_PAD, t, b, css + lcss)
+    layer, css = crew_layer(figs, props, t)
+    return out + layer, css
+
+
+def stats_card(t, d, w=840):
+    crew.Fig.n = crew.Prop.n = 0
+    if w >= 840:
+        h = 236
+        ring, rcss = merge_ring(t, d, 380, 40, 128)
+        bars, bcss = month_bars(t, d, 478, 40, 200, 22, 6)
+        body = stat_list(t, d, 24, 40, 260) + ring + bars
+    elif w >= 600:
+        h = 456
+        ring, rcss = merge_ring(t, d, round(w * .74), 40, 128)
+        bw = 38
+        bars, bcss = month_bars(t, d, 24, 262, 420, bw, (w - 48 - 12 * bw) / 11)
+        body = stat_list(t, d, 24, 40, round(w * .48)) + ring + bars
+    else:
+        h = 646
+        ring, rcss = merge_ring(t, d, w / 2, 250, 330, 46)
+        bw = 20
+        bars, bcss = month_bars(t, d, 24, 452, 610, bw, (w - 48 - 12 * bw) / 11)
+        body = stat_list(t, d, 24, 40, w - 24) + ring + bars
+    return svg(w, h + ROW_PAD, t, card(w, h, t) + body, rcss + bcss)
 
 
 STACK_ICONS = json.loads((Path(__file__).parent / "stack_icons.json").read_text())
 
 
-def stack_row(t, w, top, size=38, period=9):
+def stack_row(t, w, top, size=38, period=9, per_row=None):
     out = ""
-    pitch = (w - 48) / len(STACK_ICONS)
+    n = len(STACK_ICONS)
+    per_row = per_row or n
+    pitch = (w - 48) / per_row
     for i, ic in enumerate(STACK_ICONS):
-        cx = 24 + pitch * (i + .5)
-        cy = top + size / 2
+        r, c = divmod(i, per_row)
+        in_row = min(per_row, n - r * per_row)
+        cx = 24 + (w - 48 - in_row * pitch) / 2 + pitch * (c + .5)
+        y = top + r * (size + 34)
+        cy = y + size / 2
         sweep = f'style="animation-delay:{1.5 + i * .12:.2f}s"'
         out += (f'<g class="in" {delay(.1 + i * .04)}>'
-                f'<rect x="{cx - size / 2:.1f}" y="{top}" width="{size}" height="{size}" fill="{t["heat0"]}" stroke="{t["border"]}"/>'
+                f'<rect x="{cx - size / 2:.1f}" y="{y}" width="{size}" height="{size}" fill="{t["heat0"]}" stroke="{t["border"]}"/>'
                 f'<g transform="translate({cx - 9:.1f} {cy - 9:.1f}) scale(.75)"><g class="si" {sweep}><path d="{ic["d"]}"/></g></g>'
-                f'<text x="{cx:.1f}" y="{top + size + 17}" font-size="9" fill="{t["muted"]}" text-anchor="middle">{esc(ic["label"])}</text></g>')
+                f'<text x="{cx:.1f}" y="{y + size + 17}" font-size="9" fill="{t["muted"]}" text-anchor="middle">{esc(ic["label"])}</text></g>')
     css = (f'.si{{fill:{t["muted"]};transform-box:fill-box;transform-origin:center;animation:sweep {period}s ease-in-out infinite}}'
            f'@keyframes sweep{{0%,10%,100%{{fill:{t["muted"]};transform:none}}4%{{fill:{t["text"]};transform:translateY(-2px) scale(1.08)}}}}')
-    return out, css
+    rows = math.ceil(n / per_row)
+    return out, css, top + rows * (size + 34) - 34
 
 
-def langs_card(t, d):
+def langs_card(t, d, w=840, per_row=None):
     crew.Fig.n = crew.Prop.n = 0
-    w, by = 840, 76
-    top = by + 30
-    h = top + 38 + 17 + 22
-    b = card(w, h, t)
+    wide = per_row is None
+    by = 76 if wide else 70
     langs = [l for l in d["langs"][:5] if l[1] >= 0.02]
     other = 1 - sum(v for _, v in langs)
     if other > 0.005:
         langs.append(("other", other))
+    b = ""
     x, inner = 24, w - 48
     for i, (k, v) in enumerate(langs):
         seg = inner * v
@@ -574,28 +627,57 @@ def langs_card(t, d):
         x += seg
     labels = [f"{k.lower()} {v * 100:.1f}%" for k, v in langs]
     widths = [14 + text_w(l, 11, mono=True) for l in labels]
-    x = w - 24 - sum(widths) - 26 * (len(labels) - 1)
-    ly = by - 22
+    x = w - 24 - sum(widths) - 26 * (len(labels) - 1) if wide else 24
+    ly = by - 22 if wide else by + 34
     for i, (label, lw) in enumerate(zip(labels, widths)):
         dot = f'<circle cx="{x + 4}" cy="{ly - 4}" r="4" class="af"/>' if i == 0 else f'<circle cx="{x + 4}" cy="{ly - 4}" r="4" fill="{t["lang"][i]}"/>'
         b += (f'<g class="in" {delay(.4 + i * .06)}>{dot}'
               f'<text x="{x + 14}" y="{ly}" class="mono" font-size="11" fill="{t["muted"]}">{esc(label)}</text></g>')
         x += lw + 26
-    icons, icss = stack_row(t, w, top)
+    top = by + 30 if wide else ly + 26
+    icons, icss, bottom = stack_row(t, w, top, per_row=per_row)
     b += icons
-    figs, props, _ = crew.scene_explore(60, 380, by, s=1.3)
+    h = bottom + 17 + 22
+    lo, hi = (60, 380) if wide else (44, min(w - 60, 364))
+    figs, props, _ = crew.scene_explore(lo, hi, by, s=1.3)
     layer, lcss = crew_layer(figs, props, t)
-    b += layer
-    return svg(w, h + ROW_PAD, t, b, lcss + icss)
+    return svg(w, h + ROW_PAD, t, card(w, h, t) + b + layer, lcss + icss)
 
 
 
 # ---------- readme ----------
 
-def pic(name, alt, width=None, height=None):
+# Phone and tablet layouts: GitHub's theme script rewrites any <source> whose media mentions
+# prefers-color-scheme, so those sources match on width only and each svg picks its own theme.
+SIZES = {
+    "phone": (360, "(max-width: 540px), (min-width: 768px) and (max-width: 860px)"),
+    "tablet": (600, "(max-width: 1199px)"),
+}
+HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
+
+
+def auto_theme(dark, light):
+    dark_parts, light_parts = HEX.split(dark), HEX.split(light)
+    if dark_parts != light_parts:
+        raise ValueError("dark and light renders differ in more than colors")
+    names, out = {}, [dark_parts[0]]
+    for a, b, rest in zip(HEX.findall(dark), HEX.findall(light), dark_parts[1:]):
+        a, b = a.lower(), b.lower()
+        out.append(a if a == b else f"var({names.setdefault((a, b), f'--c{len(names)}')})")
+        out.append(rest)
+    light_vars = ";".join(f"{k}:{b}" for (a, b), k in names.items())
+    dark_vars = ";".join(f"{k}:{a}" for (a, b), k in names.items())
+    paint = "".join(f'[{a}="var({k})"]{{{a}:var({k})}}' for k in names.values() for a in ("fill", "stroke"))
+    doc = "".join(out)
+    cut = doc.index(">") + 1
+    return (doc[:cut] + f"<style>:root{{{light_vars}}}@media (prefers-color-scheme:dark){{:root{{{dark_vars}}}}}{paint}</style>"
+            + doc[cut:])
+
+
+def pic(name, alt, width=None):
     size = f' width="{width}"' if width else ""
-    size += f' height="{height}"' if height else ""
-    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="assets/{name}-dark.svg">'
+    sized = "".join(f'<source media="{media}" srcset="assets/{name}-{key}.svg">' for key, (_, media) in SIZES.items())
+    return (f'<picture>{sized}<source media="(prefers-color-scheme: dark)" srcset="assets/{name}-dark.svg">'
             f'<img alt="{esc(alt)}" src="assets/{name}-light.svg"{size}></picture>')
 
 
@@ -613,23 +695,31 @@ def readme(d):
     return "\n".join(parts)
 
 
+def cards(d, w, tile):
+    files = {
+        "activity": lambda t: heatmap_card(t, d, w, weeks=26 if w < 600 else None, per_row=3 if w < 600 else 5),
+        "stats": lambda t: stats_card(t, d, w),
+        "langs": lambda t: langs_card(t, d, w, per_row=None if w >= 840 else 5 if w < 600 else 8),
+    }
+    for i, p in enumerate(d["projects"]):
+        files["proj-" + p["repo"].lower()] = lambda t, p=p, i=i: project_card(t, p, i, i % 2, tile)
+    for i, c in enumerate(d["contrib"]):
+        side = (len(d["projects"]) + i) % 2
+        files["contrib-" + c["repo"].replace("/", "-").lower()] = lambda t, c=c, i=i, side=side: contrib_card(t, c, i, side, tile)
+    return files
+
+
 def main():
     d = fetch()
     OUT.mkdir(exist_ok=True)
     for old in OUT.glob("*.svg"):
         old.unlink()
-    for mode, t in THEMES.items():
-        files = {
-            "activity": heatmap_card(t, d),
-            "stats": stats_card(t, d),
-            "langs": langs_card(t, d),
-        }
-        for i, p in enumerate(d["projects"]):
-            files["proj-" + p["repo"].lower()] = project_card(t, p, i, i % 2)
-        for i, c in enumerate(d["contrib"]):
-            files["contrib-" + c["repo"].replace("/", "-").lower()] = contrib_card(t, c, i, (len(d["projects"]) + i) % 2)
-        for name, body in files.items():
-            (OUT / f"{name}-{mode}.svg").write_text(body)
+    for name, make in cards(d, 840, 410).items():
+        for mode, t in THEMES.items():
+            (OUT / f"{name}-{mode}.svg").write_text(make(t))
+    for key, (w, _) in SIZES.items():
+        for name, make in cards(d, w, w / 2 - GAP / 2).items():
+            (OUT / f"{name}-{key}.svg").write_text(auto_theme(make(THEMES["dark"]), make(THEMES["light"])))
     (ROOT / "README.md").write_text(readme(d))
     print(f'built {len(list(OUT.glob("*.svg")))} svgs · {d["total"]} contributions · {d["merged"]}/{d["prs"]} merged')
 
