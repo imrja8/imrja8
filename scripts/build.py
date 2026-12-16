@@ -29,18 +29,7 @@ LINKS = [
     ("linkedin", "linkedin", "LinkedIn", "https://www.linkedin.com/in/imrja8"),
 ]
 
-PROJECTS = [
-    {
-        "repo": "Mini-Dokploy",
-        "desc": "a small self-hosted deploy platform, built from scratch to see how one works inside.",
-        "tags": ["typescript", "docker"],
-    },
-    {
-        "repo": "Next-Launch-Page",
-        "desc": "a dockerized, production-ready coming soon page for next.js.",
-        "tags": ["next.js", "docker"],
-    },
-]
+PROJECTS = []
 
 CONTRIB_SKIP_OWNERS = {LOGIN}
 CONTRIB_SKIP_REPOS = {"Dokploy/mcp", "Dokploy/cli", "Dokploy/templates", "sumon-ohid/better-paas"}
@@ -229,6 +218,7 @@ def fetch():
     return {
         "followers": user["followers"],
         "prs": len(prs),
+        "open": sum(p["state"] == "open" for p in prs),
         "merged": sum(merged_by_repo.values()),
         "reviews": search_count(f"reviewed-by:{LOGIN}+type:pr+-author:{LOGIN}"),
         "issues": search_count(f"author:{LOGIN}+type:issue"),
@@ -602,7 +592,8 @@ def stats_card(t, d):
               f'<text x="46" y="{y}" font-size="12.5" fill="{t["muted"]}">{esc(k)}</text>'
               f'<text x="260" y="{y}" class="mono" font-size="12.5" font-weight="600" fill="{t["text"]}" text-anchor="end">{fmt(v)}</text></g>')
 
-    rate = d["merged"] / d["prs"] if d["prs"] else 0
+    decided = d["prs"] - d["open"]
+    rate = d["merged"] / decided if decided else 0
     cx, cy, r = 380, 128, 48
     circ = 2 * math.pi * r
     target = circ * (1 - rate)
@@ -612,7 +603,7 @@ def stats_card(t, d):
           f'stroke-dasharray="{circ:.1f}" transform="rotate(-90 {cx} {cy})" style="stroke-dashoffset:{circ:.1f};'
           f'animation:as {DRIFT}s ease-in-out infinite,ring 1.4s cubic-bezier(.2,.7,.2,1) .3s forwards"/>')
     b += f'<g class="in" {delay(.6)}><text x="{cx}" y="{cy + 8}" font-size="24" font-weight="700" fill="{t["text"]}" text-anchor="middle">{round(rate * 100)}%</text></g>'
-    b += f'<text x="{cx}" y="{cy + 72}" class="mono" font-size="10.5" fill="{t["muted"]}" text-anchor="middle">{d["merged"]} of {d["prs"]} PRs</text>'
+    b += f'<text x="{cx}" y="{cy + 72}" class="mono" font-size="10.5" fill="{t["muted"]}" text-anchor="middle">{d["merged"]} of {decided} PRs · {d["open"]} open</text>'
     css = (f"@keyframes ring{{to{{stroke-dashoffset:{target:.1f}}}}}"
            f"@keyframes refill{{0%{{stroke-dashoffset:{target:.1f}}}5%{{stroke-dashoffset:{circ:.1f}}}13%,100%{{stroke-dashoffset:{target:.1f}}}}}")
 
