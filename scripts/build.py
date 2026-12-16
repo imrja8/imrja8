@@ -19,15 +19,9 @@ from pathlib import Path
 import crew
 
 LOGIN = "imrja8"
-NAME = "Yash Kumar"
 LOCATION = "greater noida, in"
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
-
-LINKS = [
-    ("site", "globe", "Website", "https://yash.run"),
-    ("linkedin", "linkedin", "LinkedIn", "https://www.linkedin.com/in/imrja8"),
-]
 
 PROJECTS = []
 
@@ -68,9 +62,7 @@ SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, A
 MONO = "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace"
 
 ICONS = {
-    "globe": '<circle r="6"/><path d="M-6 0h12M0 -6c2.2 2.4 2.2 9.6 0 12M0 -6c-2.2 2.4-2.2 9.6 0 12"/>',
     "mail": '<rect x="-6.5" y="-4.5" width="13" height="9" rx="1.6"/><path d="M-6 -3.6 0 1l6-4.6"/>',
-    "linkedin": '<rect x="-6" y="-6" width="12" height="12" rx="2"/><path d="M-3 -0.5v3.8M-3 -3v.1M0 3.3V-0.5M0 1.2c0-1.4 3-2.2 3 0v2.1"/>',
     "star": '<path d="M0.00 -6.40 L1.70 -2.35 L6.09 -1.98 L2.76 0.90 L3.76 5.18 L0.00 2.90 L-3.76 5.18 L-2.76 0.90 L-6.09 -1.98 L-1.70 -2.35Z"/>',
     "pr": '<circle cx="-4" cy="-5" r="1.8"/><circle cx="-4" cy="5" r="1.8"/><circle cx="4" cy="5" r="1.8"/><path d="M-4 -3.2V3.2M4 3.2V-1.8Q4 -5 1 -5H-.4M1.2 -6.8-.6 -5l1.8 1.8"/>',
     "merge": '<circle cx="-3.6" cy="-4.4" r="1.6"/><circle cx="-3.6" cy="4.4" r="1.6"/><circle cx="3.6" cy="1" r="1.6"/><path d="M-3.6 -2.8v5.6M-3.6 -2.6c0 2.4 2 3.6 5.6 3.6"/>',
@@ -163,16 +155,12 @@ def fetch():
         page += 1
 
     by_repo, merged_by_repo = Counter(), Counter()
-    last_merged = None
     for p in prs:
         repo = p["repository_url"].split("/repos/")[1]
         by_repo[repo] += 1
         merged_at = (p.get("pull_request") or {}).get("merged_at")
         if merged_at:
             merged_by_repo[repo] += 1
-            t = dt.datetime.fromisoformat(merged_at.replace("Z", "+00:00"))
-            if not last_merged or t > last_merged:
-                last_merged = t
 
     contrib = []
     for repo, merged in merged_by_repo.most_common():
@@ -212,9 +200,6 @@ def fetch():
     for d in days:
         monthly[(d["date"].year, d["date"].month)] += d["count"]
 
-    pushed = max((dt.datetime.fromisoformat(e["created_at"].replace("Z", "+00:00"))
-                  for e in api(f"users/{LOGIN}/events/public?per_page=10")), default=None)
-
     return {
         "followers": user["followers"],
         "prs": len(prs),
@@ -232,8 +217,6 @@ def fetch():
         "longest": longest,
         "current": current,
         "monthly": monthly,
-        "last_merged": last_merged,
-        "pushed": pushed,
         "stars_self": own.get(LOGIN, {}).get("stargazers_count", 0),
     }
 
@@ -281,16 +264,6 @@ def wrap(s, size, width, lines=2):
             last = last.rsplit(" ", 1)[0]
         out[-1] = last + "..."
     return [l for l in out if l]
-
-
-def ago(t):
-    if not t:
-        return "-"
-    s = (NOW - t).total_seconds()
-    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
-        if s >= n:
-            return f"{int(s // n)}{unit} ago"
-    return "just now"
 
 
 def fmt(n):
@@ -370,83 +343,6 @@ def crew_layer(figs, props, t):
     return crew.render_all(figs, props, t["card"])
 
 
-def time_at(fig, xoff):
-    pts = fig.X
-    for (t0, x0), (t1, x1) in zip(pts, pts[1:]):
-        if x0 != x1 and min(x0, x1) <= xoff <= max(x0, x1):
-            return t0 + (t1 - t0) * (xoff - x0) / (x1 - x0)
-    return 0.0
-
-
-def header(t, d):
-    crew.Fig.n = crew.Prop.n = 0
-    w, h = 840, 212
-    b = card(w, h, t)
-
-    stages = ["push", "build", "ship", "live"]
-    ground, gap = 106, 140
-    xs = [64 + i * gap for i in range(len(stages))]
-    figs, props, ev = crew.scene_deploy(xs[0] - 26, xs[-1] - 22, ground, s=1.45)
-    carrier = figs[0]
-    pipe = f'<path d="M{xs[0] - 30} {ground + .5}H{xs[-1] + 30}" stroke="{t["faint"]}" stroke-width="1.5" stroke-dasharray="3 4" stroke-linecap="round"/>'
-    css = ""
-    off = ev["dropped"] + 2.4
-    for i, (sx, label) in enumerate(zip(xs, stages)):
-        on = time_at(carrier, sx - carrier.x0) if i else ev["picked"]
-        if i == len(stages) - 1:
-            on = ev["dropped"]
-        p0, p1, p2 = (v / crew.LOOP * 100 for v in (on, off, off + .4))
-        css += f"@keyframes st{i}{{0%,{p0:.2f}%{{opacity:0}}{p0 + .8:.2f}%,{p1:.2f}%{{opacity:1}}{p2:.2f}%,100%{{opacity:0}}}}"
-        pipe += f'<circle cx="{sx}" cy="{ground + 14}" r="3.5" fill="{t["card"]}" stroke="{t["border"]}" stroke-width="1.5"/>'
-        pipe += f'<g class="af"><circle cx="{sx}" cy="{ground + 14}" r="4" style="opacity:0;animation:st{i} {crew.LOOP}s ease-out {crew.START}s infinite"/></g>'
-        pipe += f'<text x="{sx + 9}" y="{ground + 18}" class="mono" font-size="11" fill="{t["muted"]}">{label}</text>'
-    b += f'<g class="in" {delay(1.2)}>{pipe}</g>'
-
-    bx, by, bw, bh = 548, 28, 266, 156
-    busiest = max(d["days"], key=lambda x: x["count"], default=None)
-    year = d["days"][-365:]
-    active = sum(1 for x in year if x["count"])
-    rows = [
-        ("Last merge", ago(d["last_merged"])),
-        ("Last push", ago(d["pushed"])),
-        ("Busiest day", f'{busiest["count"]} on {busiest["date"].strftime("%b %-d")}' if busiest else "-"),
-        ("Active days", f'{active} of {len(year)}'),
-    ]
-    box = f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" fill="{t["card"]}" stroke="{t["border"]}"/>'
-    for i, (k, v) in enumerate(rows):
-        y = by + 41 + i * 30
-        box += (f'<g class="in" {delay(.3 + i * .08)}><text x="{bx + 16}" y="{y}" class="mono" font-size="12.5" fill="{t["muted"]}">{esc(k)}</text>'
-                f'<text x="{bx + bw - 16}" y="{y}" class="mono" font-size="12.5" fill="{t["text"]}" text-anchor="end">{esc(v)}</text></g>')
-    b += f'<g class="in" {delay(.2)}>{box}</g>'
-    for i, (key, ic, label, _) in enumerate(LINKS):
-        b += button(t, ic, label, BTN_X + i * (BTN_W + BTN_GAP), BTN_Y)
-    layer, lcss = crew_layer(figs, props, t)
-    b += layer
-    css += lcss
-    return {name: svg(w, h + ROW_PAD, t, b, css, x0, x1 - x0) for name, x0, x1 in header_slices()}
-
-
-BTN_X, BTN_Y, BTN_W, BTN_H, BTN_GAP = 34, 148, 200, 36, 14
-
-
-def header_slices():
-    cuts = [0, BTN_X]
-    for i in range(len(LINKS)):
-        cuts.append(BTN_X + (i + 1) * BTN_W + i * BTN_GAP + (BTN_GAP / 2 if i < len(LINKS) - 1 else 0))
-    cuts.append(840)
-    return [(f"header-{i}", cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
-
-
-def button(t, icon_name, label, x, y):
-    size = 13.5
-    inner = 16 + 9 + text_w(label, size)
-    x0 = x + (BTN_W - inner) / 2
-    out = f'<rect x="{x + .5}" y="{y + .5}" width="{BTN_W - 1}" height="{BTN_H - 1}" fill="{t["card"]}" stroke="{t["border"]}"/>'
-    out += icon(icon_name, x0 + 7, y + BTN_H / 2, scale=1.05, cls="as")
-    out += f'<text x="{x0 + 25:.1f}" y="{y + BTN_H / 2 + 4.6:.1f}" font-size="{size}" font-weight="600" fill="{t["text"]}">{esc(label)}</text>'
-    return f'<g class="in" style="animation-delay:.4s">{out}</g>'
-
-
 def tag_row(t, tags, x, y):
     out = ""
     for tag in tags:
@@ -467,7 +363,7 @@ def stat_right(t, items, right, y):
     return out, x + 10
 
 
-CARD_SCENES = ["chill", "explore", "highfive", "dancer"]
+CARD_SCENES = ["chill", "explore", "deploy_card", "nap"]
 
 
 GAP, ROW_PAD = 14, 8
@@ -635,7 +531,7 @@ def stats_card(t, d):
             peak_x, peak_top = x + bw / 2, base - bh
             b += f'<text x="{x - 6}" y="{base - bh + 14:.1f}" class="mono" font-size="10" fill="{t["text"]}" text-anchor="end">{v}</text>'
         b += f'<text x="{x + bw / 2}" y="{base + 16}" class="mono" font-size="10" fill="{t["muted"]}" text-anchor="middle">{dt.date(y, m, 1).strftime("%b")[0]}</text>'
-    figs, props, _ = crew.scene_edge_sitter(peak_x - 4, peak_top, s=1.25, roam=0)
+    figs, props, _ = crew.scene_chill(peak_x, peak_x, peak_top, s=1.25)
     layer, lcss = crew_layer(figs, props, t)
     b += layer
     return svg(w, h + ROW_PAD, t, b, css + lcss)
@@ -687,7 +583,7 @@ def langs_card(t, d):
         x += lw + 26
     icons, icss = stack_row(t, w, top)
     b += icons
-    figs, props, _ = crew.scene_tightrope(60, 380, by, s=1.3)
+    figs, props, _ = crew.scene_explore(60, 380, by, s=1.3)
     layer, lcss = crew_layer(figs, props, t)
     b += layer
     return svg(w, h + ROW_PAD, t, b, lcss + icss)
@@ -708,18 +604,10 @@ def pairs(items):
 
 
 def readme(d):
-    row = ""
-    for i, (name, x0, x1) in enumerate(header_slices()):
-        pct = (x1 - x0) / 840 * 100 - (0.02 if name.endswith(str(len(LINKS) + 1)) else 0)
-        img = pic(name, NAME if i == 0 else "", width=f"{pct:.3f}%")
-        if 1 <= i <= len(LINKS):
-            key, _, label, url = LINKS[i - 1]
-            img = f'<a href="{url}">{pic(name, label, width=f"{pct:.3f}%")}</a>'
-        row += img
     cards = [f'<a href="https://github.com/{LOGIN}/{p["repo"]}">{pic("proj-" + p["repo"].lower(), p["repo"], width="50%")}</a>' for p in d["projects"]]
     cards += [f'<a href="https://github.com/{c["repo"]}/pulls?q=is%3Apr+author%3A{LOGIN}">{pic("contrib-" + c["repo"].replace("/", "-").lower(), c["repo"].replace("/", " / "), width="50%")}</a>'
               for c in d["contrib"]]
-    grid = [pic("activity", "contributions", width="100%"), row, pairs(cards),
+    grid = [pic("activity", "contributions", width="100%"), pairs(cards),
             pic("stats", "github stats", width="100%"), pic("langs", "languages", width="100%")]
     parts = ["<br>\n".join(grid), ""]
     return "\n".join(parts)
@@ -732,7 +620,6 @@ def main():
         old.unlink()
     for mode, t in THEMES.items():
         files = {
-            **header(t, d),
             "activity": heatmap_card(t, d),
             "stats": stats_card(t, d),
             "langs": langs_card(t, d),

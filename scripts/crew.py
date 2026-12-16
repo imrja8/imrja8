@@ -44,6 +44,7 @@ DANCE_A = pose(lt=24, ls=-40, rt=-6, rs=-6, la=140, lf=40, ra=30, rf=95, tor=-9,
 DANCE_B = pose(lt=-6, ls=-6, rt=24, rs=-40, la=30, lf=95, ra=140, rf=40, tor=9, head=10, m="danceB")
 SIT_EDGE = pose(lt=86, ls=-82, rt=80, rs=-78, la=-40, lf=6, ra=-32, rf=6, tor=-8, y=HIP - 1, m="sitedge")
 SIT_FLOOR = pose(lt=84, ls=-6, rt=78, rs=-14, la=-46, lf=4, ra=-38, rf=4, tor=-14, y=HIP - 2.2, m="sitfloor")
+SLEEP = {**SIT_FLOOR, "m": "sleep"}
 CARRY = dict(la=68, lf=42, ra=74, rf=40)
 BALANCE = dict(la=-84, lf=-6, ra=92, rf=6, m="balance")
 WAVE_UP = dict(ra=150, rf=28, m="waveup")
@@ -198,8 +199,8 @@ class Fig:
         self.go(STAND, .25)
         return self
 
-    def sit(self, d, edge=True, swing=True):
-        base = SIT_EDGE if edge else SIT_FLOOR
+    def sit(self, d, edge=True, swing=True, base=None):
+        base = base or (SIT_EDGE if edge else SIT_FLOOR)
         self.go(base, .45)
         end = self.t + d
         k = 0
@@ -341,6 +342,9 @@ def sprite(mode, card_fill):
         return f'<g transform="translate({P / 2:.2f} 0)">{b}{legs(2, 6)}{px([(7, 3), (7, 2), (0, 4), (-1, 4)])}</g>'
     if mode == "sitfloor":
         return body(card_fill, dy=1) + legs(7, 8)
+    if mode == "sleep":
+        cells = [(c, r) for r, row in enumerate(BODY) for c, ch in enumerate(row) if ch == "#"]
+        return px(cells, dy=1) + px([(2, 4), (3, 4), (5, 4), (6, 4)], card_fill, cls="", dy=1) + legs(7, 8)
     if mode == "sitedge":
         return body(card_fill, dy=1) + flip(legs(2, 5, row=8), legs(3, 4, row=8))
     return b + legs(2, 5)
@@ -364,6 +368,10 @@ class Prop:
             shape = (px([(c, r) for r in (5, 6, 7) for c in range(2, 6)]) +
                      px([(3, 5), (4, 5)], card_fill, cls=""))
             shape = f'<g transform="translate(0 {P:.2f})">{shape}</g>'
+        elif self.kind == "z":
+            shape = '<g class="af">' + "".join(
+                f'<rect x="{x * 2.6 - 5.2:.1f}" y="{y * 2.6 - 5.2:.1f}" width="2.7" height="2.7"/>'
+                for x, y in [(0, 0), (1, 0), (2, 0), (3, 0), (2, 1), (1, 2), (0, 3), (1, 3), (2, 3), (3, 3)]) + "</g>"
         else:
             shape = '<g class="af">' + "".join(
                 f'<rect x="{x - 1.2:.1f}" y="{y - 1.2:.1f}" width="2.4" height="2.4"/>'
@@ -394,10 +402,24 @@ def box_ship(x, y, t_land, scale=1.05):
         (t_land + 2.2, "opacity:0;transform:translateY(-26px)"), (LOOP, "opacity:0;transform:translateY(-26px)")], scale)
 
 
+def box_stay(x, y, t_land, t_end, scale=1.05):
+    return Prop("box", x, y, [
+        (0, "opacity:0;transform:translateY(0)"), (t_land - .01, "opacity:0;transform:translateY(0)"),
+        (t_land, "opacity:1;transform:translateY(0)"), (t_end, "opacity:1;transform:translateY(0)"),
+        (t_end + .6, "opacity:0;transform:translateY(-18px)"), (LOOP, "opacity:0;transform:translateY(-18px)")], scale)
+
+
+def snore(x, y, t, scale=1.05):
+    return Prop("z", x, y, [
+        (0, "opacity:0;transform:translate(0,0) scale(.6)"), (t, "opacity:0;transform:translate(0,0) scale(.6)"),
+        (t + .4, "opacity:1;transform:translate(4px,-8px) scale(1)"),
+        (t + 1.6, "opacity:0;transform:translate(10px,-22px) scale(1.2)"), (LOOP, "opacity:0;transform:translate(10px,-22px) scale(1.2)")], scale)
+
+
 # ---------- scenes ----------
 # Each returns (figures, props). x and ground are card coordinates.
 
-def scene_deploy(lo, hi, ground, s=1.05, sitter=None):
+def scene_deploy(lo, hi, ground, s=1.05, sitter=None, box_dy=0):
     """Carry a box from lo to hi, put it down, it ships, cheer, walk back."""
     f = Fig(lo, ground, scale=s)
     f.wait(.8)
@@ -407,7 +429,7 @@ def scene_deploy(lo, hi, ground, s=1.05, sitter=None):
     f.cheer(1.0)
     f.walk(lo - hi, speed=46)
     f.turn(1)
-    props = [box_until(lo + 30 * s, ground, 0.0, picked, s), box_ship(hi + 30 * s, ground, dropped, s)]
+    props = [box_until(lo + 30 * s, ground + box_dy, 0.0, picked, s), box_ship(hi + 30 * s, ground + box_dy, dropped, s)]
     return [f], props, {"picked": picked, "dropped": dropped}
 
 
@@ -476,6 +498,72 @@ def scene_explore(lo, hi, ground, s=1.05):
     return [f], [], {}
 
 
+def scene_card_deploy(lo, hi, ground, s=1.05):
+    """Carries a box across the card, drops it and it ships."""
+    return scene_deploy(lo, hi - 34 * s, ground, s, box_dy=-P * s)
+
+
+def scene_chase(lo, hi, ground, s=1.05):
+    """One runs ahead, the other chases, then they swap and race back."""
+    gap = 34 * s
+    d = hi - lo - gap
+    a, b = Fig(lo, ground, 1, s), Fig(lo + gap, ground, 1, s)
+    b.wait(.6).walk(d, speed=64)
+    a.wait(1.1).walk(d, speed=64)
+    t = max(a.t, b.t)
+    a.until(t)
+    b.until(t)
+    b.jump(12)
+    a.jump(12)
+    a.cheer(.8)
+    b.wave(.9)
+    a.turn(-1).wait(.4)
+    a.walk(-d, speed=64)
+    b.wait(.9).walk(-d, speed=64)
+    a.jump(9)
+    b.jump(9)
+    return [a, b], [], {}
+
+
+def scene_builder(lo, hi, ground, s=1.05):
+    """Stacks two boxes, cheers, then they get shipped."""
+    f = Fig(lo, ground, scale=s)
+    d = hi - lo - 60 * s
+    drop_x = lo + d + 30 * s
+    props = []
+    for k in range(2):
+        f.wait(.4)
+        picked = f.pick()
+        props.append(box_until(lo + 30 * s, ground - P * s, 0.0 if k == 0 else picked - 2.5, picked, s))
+        f.walk(d, arms=CARRY, speed=40)
+        dropped = f.drop()
+        props.append((drop_x, ground - P * s - k * 3 * P * s, dropped))
+        f.walk(-d, speed=48)
+    f.turn(1).cheer(1.0)
+    end = f.t + .4
+    out = [p for p in props if isinstance(p, Prop)]
+    out += [box_stay(x, y, t, end, s) for x, y, t in [p for p in props if not isinstance(p, Prop)]]
+    return [f], out, {}
+
+
+def scene_nap(lo, hi, ground, s=1.05):
+    """Naps with z's floating up, wakes, stretches, strolls, naps again."""
+    x = (lo + hi) / 2
+    f = Fig(x, ground, scale=s)
+    f.sit(7.0, edge=False, swing=False, base=SLEEP)
+    zs = [snore(x + 16 * s, ground - 30 * s, t, s) for t in (1.0, 2.6, 4.2, 5.8)]
+    f.go(CHEER, .4).wait(1.0)
+    f.go(STAND, .3)
+    f.walk((hi - lo) / 2 - 10, speed=40)
+    f.jump(10)
+    f.walk(-((hi - lo) / 2 - 10), speed=40)
+    f.turn(1)
+    t0 = f.t
+    f.sit(max(0, LOOP - f.t - 1.0), edge=False, swing=False, base=SLEEP)
+    zs += [snore(x + 16 * s, ground - 30 * s, t, s) for t in (t0 + 1.0, t0 + 2.6) if t + 1.6 < LOOP]
+    return [f], zs, {}
+
+
 def scene_edge_sitter(x, ground, s=1.05, wave_at=None, roam=60):
     f = Fig(x, ground, scale=s)
     f.sit(4.5, edge=True)
@@ -511,6 +599,10 @@ SCENES = {
     "chill": scene_chill,
     "dancer": scene_dancer,
     "explore": scene_explore,
+    "deploy_card": scene_card_deploy,
+    "chase": scene_chase,
+    "builder": scene_builder,
+    "nap": scene_nap,
 }
 
 
