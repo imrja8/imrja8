@@ -464,7 +464,7 @@ def stat_right(t, items, right, y):
     return out, x + 10
 
 
-CARD_SCENES = ["chill", "dancer", "highfive", "explore"]
+CARD_SCENES = ["chill", "explore", "highfive", "dancer"]
 
 
 GAP, ROW_PAD = 14, 8
@@ -516,23 +516,27 @@ def contrib_card(t, c, i, side):
 TOP = 0
 
 
+def pad3(n):
+    return f"{n:03d}" if n < 1000 else fmt(n)
+
+
 def heatmap_card(t, d):
     crew.Fig.n = crew.Prop.n = 0
     w, h = 840, 262 + TOP
     b = card(w, h, t, TOP)
     inner = ""
     nums = [
-        (fmt(d["total"]), "contributions"),
-        (fmt(d["merged"]), "prs merged"),
-        (fmt(d["reviews"]), "prs reviewed"),
-        (f'{d["longest"]}d', "longest streak"),
-        (f'{d["current"]}d', "current streak"),
+        (pad3(d["total"]), "Contributions"),
+        (pad3(d["merged"]), "PRs merged"),
+        (pad3(d["reviews"]), "PRs reviewed"),
+        (pad3(d["longest"]), "Longest streak"),
+        (pad3(d["current"]), "Current streak"),
     ]
     colw = (w - 48) / len(nums)
     for i, (v, k) in enumerate(nums):
-        x = 24 + i * colw
-        inner += (f'<g class="in" {delay(i * .08)}><text x="{x:.1f}" y="56" font-size="28" font-weight="700" letter-spacing="-.5" fill="{t["text"]}">{esc(v)}</text>'
-                  f'<text x="{x:.1f}" y="76" font-size="11.5" fill="{t["muted"]}">{esc(k)}</text></g>')
+        x = 24 + (i + .5) * colw
+        inner += (f'<g class="in" {delay(i * .08)}><text x="{x:.1f}" y="56" font-size="28" font-weight="700" letter-spacing="-.5" fill="{t["text"]}" text-anchor="middle">{esc(v)}</text>'
+                  f'<text x="{x:.1f}" y="76" font-size="11.5" fill="{t["muted"]}" text-anchor="middle">{esc(k)}</text></g>')
 
     css = (".cell{transform-box:fill-box;transform-origin:center}"
            "@keyframes wave{0%{opacity:1;transform:scale(1)}3%{opacity:.15;transform:scale(.3)}8%{opacity:1;transform:scale(1.15)}11%,100%{opacity:1;transform:scale(1)}}")
@@ -553,7 +557,7 @@ def heatmap_card(t, d):
             if row == 0 or i == 0:
                 m = day["date"].month
                 if m != last_month and day["date"].day <= 7:
-                    inner += f'<text x="{x:.1f}" y="{top - 8}" class="mono" font-size="10" fill="{t["muted"]}">{day["date"].strftime("%b").lower()}</text>'
+                    inner += f'<text x="{x:.1f}" y="{top - 8}" class="mono" font-size="10" fill="{t["muted"]}">{day["date"].strftime("%b")}</text>'
                     last_month = m
             lvl = min(day["level"], 4)
             intro = .2 + col * .018 + row * .01
@@ -561,13 +565,13 @@ def heatmap_card(t, d):
             rect = f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" class="cell" style="opacity:0;{anim}"'
             inner += f'<g class="h{lvl}">{rect}/></g>' if lvl else f'{rect} fill="{t["heat0"]}"/>'
         foot = top + 7 * (cell + gap) + 14
-        inner += f'<text x="24" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">last 12 months · updated {NOW.strftime("%b %-d, %Y").lower()}</text>'
+        inner += f'<text x="24" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">Last 12 months · updated {NOW.strftime("%b %-d, %Y")}</text>'
         lx = w - 24 - 5 * 13 - 34
-        inner += f'<text x="{lx - 8}" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}" text-anchor="end">less</text>'
+        inner += f'<text x="{lx - 8}" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}" text-anchor="end">Less</text>'
         for i in range(5):
             fill = f'class="h{i}"' if i else f'fill="{t["heat0"]}"'
             inner += f'<rect x="{lx + i * 13}" y="{foot - 9:.1f}" width="10" height="10" {fill}/>'
-        inner += f'<text x="{lx + 5 * 13 + 4}" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">more</text>'
+        inner += f'<text x="{lx + 5 * 13 + 4}" y="{foot:.1f}" class="mono" font-size="10" fill="{t["muted"]}">More</text>'
     b += f'<g transform="translate(0 {TOP})">{inner}</g>'
     return svg(w, h + ROW_PAD, t, b, css)
 
